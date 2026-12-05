@@ -3,7 +3,7 @@
 package freechips.rocketchip.tile
 
 import chisel3._
-import chisel3.util.isPow2
+import chisel3.util.{Cat, isPow2}
 import org.chipsalliance.cde.config._
 import freechips.rocketchip.rocket._
 import freechips.rocketchip.util._
@@ -148,6 +148,15 @@ trait HasCoreParameters extends HasTileParameters {
   // Print out log of committed instructions and their writeback values.
   // Requires post-processing due to out-of-order writebacks.
   val enableCommitLog = false
+
+  def encodeVirtualAddress(a0: UInt, ea: UInt): UInt = if (vaddrBitsExtended == vaddrBits) ea else {
+    // efficient means to compress 64-bit VA into vaddrBits+1 bits
+    // (VA is bad if VA(vaddrBits) != VA(vaddrBits-1))
+    val b = vaddrBitsExtended - 1
+    val a = (a0 >> b).asSInt
+    val msb = Mux(a === 0.S || a === -1.S, ea(b), !ea(b-1))
+    Cat(msb, ea(b-1, 0))
+  }
 
 }
 
