@@ -1464,7 +1464,7 @@ class CSRFile(
 
       for ((bp, i) <- reg_bp.zipWithIndex) {
         when (i.U === reg_tselect && (!bp.control.dmode || reg_debug)) {
-          when (decoded_addr(CSRs.tdata2)) { bp.address := wdata }
+          when (decoded_addr(CSRs.tdata2)) { bp.address := encodeVirtualAddress(wdata, wdata) }
           when (decoded_addr(CSRs.tdata3)) {
             if (coreParams.mcontextWidth > 0) {
               bp.textra.mselect := wdata(bp.textra.mselectPos)

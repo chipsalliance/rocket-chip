@@ -422,7 +422,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   bpu.io.status := csr.io.status
   bpu.io.bp := csr.io.bp
   bpu.io.pc := ibuf.io.pc
-  bpu.io.ea := mem_reg_wdata
+  bpu.io.ea := encodeVirtualAddress(mem_reg_wdata, mem_reg_wdata)
   bpu.io.mcontext := csr.io.mcontext
   bpu.io.scontext := csr.io.scontext
 
@@ -1316,15 +1316,6 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
 
   def checkHazards(targets: Seq[(Bool, UInt)], cond: UInt => Bool) =
     targets.map(h => h._1 && cond(h._2)).reduce(_||_)
-
-  def encodeVirtualAddress(a0: UInt, ea: UInt) = if (vaddrBitsExtended == vaddrBits) ea else {
-    // efficient means to compress 64-bit VA into vaddrBits+1 bits
-    // (VA is bad if VA(vaddrBits) != VA(vaddrBits-1))
-    val b = vaddrBitsExtended-1
-    val a = (a0 >> b).asSInt
-    val msb = Mux(a === 0.S || a === -1.S, ea(b), !ea(b-1))
-    Cat(msb, ea(b-1, 0))
-  }
 
   class Scoreboard(n: Int, zero: Boolean = false)
   {

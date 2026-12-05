@@ -48,7 +48,7 @@ class TExtra(implicit p: Parameters) extends CoreBundle()(p) {
 
 class BP(implicit p: Parameters) extends CoreBundle()(p) {
   val control = new BPControl
-  val address = UInt(vaddrBits.W)
+  val address = UInt(vaddrBitsExtended.W)
   val textra  = new TExtra
 
   def contextMatch(mcontext: UInt, scontext: UInt) =
@@ -80,8 +80,8 @@ class BreakpointUnit(n: Int)(implicit val p: Parameters) extends Module with Has
   val io = IO(new Bundle {
     val status = Input(new MStatus())
     val bp = Input(Vec(n, new BP))
-    val pc = Input(UInt(vaddrBits.W))
-    val ea = Input(UInt(vaddrBits.W))
+    val pc = Input(UInt(vaddrBitsExtended.W))
+    val ea = Input(UInt(vaddrBitsExtended.W))
     val mcontext = Input(UInt(coreParams.mcontextWidth.W))
     val scontext = Input(UInt(coreParams.scontextWidth.W))
     val xcpt_if  = Output(Bool())
