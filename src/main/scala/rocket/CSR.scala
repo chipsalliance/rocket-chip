@@ -1232,6 +1232,15 @@ class CSRFile(
   when (csr_wen) {
     val scause_mask = ((BigInt(1) << (xLen-1)) + 31).U /* only implement 5 LSBs and MSB */
     val satp_valid_modes = 0 +: (minPgLevels to pgLevels).map(new PTBR().pgLevelsToMode(_))
+    def encodeVirtualAddress(a0: UInt, ea: UInt): UInt = if (vaddrBitsExtended == vaddrBits) ea else {
+      // efficient means to compress 64-bit VA into vaddrBits+1 bits
+      // (VA is bad if VA(vaddrBits) != VA(vaddrBits-1))
+      val b = vaddrBitsExtended - 1
+      val a = (a0 >> b).asSInt
+      val msb = Mux(a === 0.S || a === -1.S, ea(b), !ea(b - 1))
+      Cat(msb, ea(b - 1, 0))
+    }
+    val encoded_wdata = encodeVirtualAddress(wdata, wdata)
 
     when (decoded_addr(CSRs.mstatus)) {
       val new_mstatus = wdata.asTypeOf(new MStatus())
@@ -1287,17 +1296,17 @@ class CSRFile(
       }
     }
     when (decoded_addr(CSRs.mie))      { reg_mie := wdata & supported_interrupts }
-    when (decoded_addr(CSRs.mepc))     { reg_mepc := formEPC(wdata) }
+    when (decoded_addr(CSRs.mepc))     { reg_mepc := formEPC(encoded_wdata) }
     when (decoded_addr(CSRs.mscratch)) { reg_mscratch := wdata }
     if (mtvecWritable)
       when (decoded_addr(CSRs.mtvec))  { reg_mtvec := wdata }
     when (decoded_addr(CSRs.mcause))   { reg_mcause := wdata & ((BigInt(1) << (xLen-1)) + (BigInt(1) << whichInterrupt.getWidth) - 1).U }
-    when (decoded_addr(CSRs.mtval))    { reg_mtval := wdata }
+    when (decoded_addr(CSRs.mtval))    { reg_mtval := encoded_wdata }
 
     if (usingNMI) {
       val new_mnstatus = wdata.asTypeOf(new MNStatus())
       when (decoded_addr(CustomCSRs.mnscratch)) { reg_mnscratch := wdata }
-      when (decoded_addr(CustomCSRs.mnepc))     { reg_mnepc := formEPC(wdata) }
+      when (decoded_addr(CustomCSRs.mnepc))     { reg_mnepc := formEPC(encoded_wdata) }
       when (decoded_addr(CustomCSRs.mncause))   { reg_mncause := wdata & ((BigInt(1) << (xLen-1)) + BigInt(3)).U }
       when (decoded_addr(CustomCSRs.mnstatus))  {
         reg_mnstatus.mpp := legalizePrivilege(new_mnstatus.mpp)
@@ -1335,7 +1344,7 @@ class CSRFile(
         if (usingUser) reg_dcsr.prv := legalizePrivilege(new_dcsr.prv)
         if (usingHypervisor) reg_dcsr.v := new_dcsr.v
       }
-      when (decoded_addr(CSRs.dpc))      { reg_dpc := formEPC(wdata) }
+      when (decoded_addr(CSRs.dpc))      { reg_dpc := formEPC(encoded_wdata) }
       when (decoded_addr(CSRs.dscratch0)) { reg_dscratch0 := wdata }
       reg_dscratch1.foreach { r =>
         when (decoded_addr(CSRs.dscratch1)) { r := wdata }
@@ -1370,10 +1379,10 @@ class CSRFile(
       }
       when (decoded_addr(CSRs.sie))      { reg_mie := (reg_mie & ~sie_mask) | (wdata & sie_mask) }
       when (decoded_addr(CSRs.sscratch)) { reg_sscratch := wdata }
-      when (decoded_addr(CSRs.sepc))     { reg_sepc := formEPC(wdata) }
+      when (decoded_addr(CSRs.sepc))     { reg_sepc := formEPC(encoded_wdata) }
       when (decoded_addr(CSRs.stvec))    { reg_stvec := wdata }
       when (decoded_addr(CSRs.scause))   { reg_scause := wdata & scause_mask }
-      when (decoded_addr(CSRs.stval))    { reg_stval := wdata }
+      when (decoded_addr(CSRs.stval))    { reg_stval := encoded_wdata }
       when (decoded_addr(CSRs.mideleg))  { reg_mideleg := wdata }
       when (decoded_addr(CSRs.medeleg))  { reg_medeleg := wdata }
       when (decoded_addr(CSRs.scounteren)) { reg_scounteren := wdata }
@@ -1449,10 +1458,10 @@ class CSRFile(
       }
       when (decoded_addr(CSRs.vsie))      { reg_mie := (reg_mie & ~read_hideleg) | ((wdata << 1) & read_hideleg) }
       when (decoded_addr(CSRs.vsscratch)) { reg_vsscratch := wdata }
-      when (decoded_addr(CSRs.vsepc))     { reg_vsepc := formEPC(wdata) }
+      when (decoded_addr(CSRs.vsepc))     { reg_vsepc := formEPC(encoded_wdata) }
       when (decoded_addr(CSRs.vstvec))    { reg_vstvec := wdata }
       when (decoded_addr(CSRs.vscause))   { reg_vscause := wdata & scause_mask }
-      when (decoded_addr(CSRs.vstval))    { reg_vstval := wdata }
+      when (decoded_addr(CSRs.vstval))    { reg_vstval := encoded_wdata }
       when (decoded_addr(CSRs.henvcfg))   { reg_henvcfg.write(wdata) }
     }
     if (usingUser) {
