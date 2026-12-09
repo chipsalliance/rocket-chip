@@ -793,7 +793,11 @@ class CSRFile(
     require(reg_pmp.size <= CSR.maxPMPs)
     val read_pmp = reg_pmp.padTo(CSR.maxPMPs, 0.U.asTypeOf(new PMP))
     for (i <- 0 until read_pmp.size by pmpCfgPerCSR)
-      read_mapping += (CSRs.pmpcfg0 + pmpCfgIndex(i)) -> read_pmp.map(_.cfg).slice(i, i + pmpCfgPerCSR).asUInt
+      read_mapping += (CSRs.pmpcfg0 + pmpCfgIndex(i)) -> read_pmp.map(_.cfg).slice(i, i + pmpCfgPerCSR).map { cfg =>
+        val legal = WireDefault(cfg)
+        legal.w := cfg.w && cfg.r
+        legal
+      }.asUInt
     for ((pmp, i) <- read_pmp.zipWithIndex)
       read_mapping += (CSRs.pmpaddr0 + i) -> pmp.readAddr
   }
