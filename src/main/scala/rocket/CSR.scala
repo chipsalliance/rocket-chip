@@ -666,7 +666,7 @@ class CSRFile(
     CSRs.mstatus -> read_mstatus,
     CSRs.mtvec -> read_mtvec,
     CSRs.mip -> read_mip,
-    CSRs.mie -> reg_mie,
+    CSRs.mie -> (reg_mie & supported_interrupts),
     CSRs.mscratch -> reg_mscratch,
     CSRs.mepc -> readEPC(reg_mepc).sextTo(xLen),
     CSRs.mtval -> reg_mtval.sextTo(xLen),
