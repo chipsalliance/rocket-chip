@@ -596,7 +596,8 @@ class CSRFile(
 
   val reg_mcountinhibit = RegInit(0.U((CSR.firstHPM + nPerfCounters).W))
   io.inhibit_cycle := reg_mcountinhibit(0)
-  val reg_instret = WideCounter(64, io.retire, inhibit = reg_mcountinhibit(2))
+  val instret_inc = WireDefault(chiselTypeOf(io.retire), io.retire)
+  val reg_instret = WideCounter(64, instret_inc, inhibit = reg_mcountinhibit(2))
   val reg_cycle = if (enableCommitLog) WideCounter(64, io.retire,     inhibit = reg_mcountinhibit(0))
     else withClock(io.ungated_clock) { WideCounter(64, !io.csr_stall, inhibit = reg_mcountinhibit(0)) }
   val reg_hpmevent = io.counters.map(c => RegInit(0.U(xLen.W)))
@@ -1028,6 +1029,7 @@ class CSRFile(
   val exception = insn_call || insn_break || io.exception
   assert(PopCount(insn_ret :: insn_call :: insn_break :: io.exception :: Nil) <= 1.U, "these conditions must be mutually exclusive")
 
+  when (insn_call || insn_break) { instret_inc := 0.U }
   when (insn_wfi && !io.singleStep && !reg_debug) { reg_wfi := true.B }
   when (pending_interrupts.orR || io.interrupts.debug || exception) { reg_wfi := false.B }
   io.interrupts.nmi.map(nmi => when (nmi.rnmi) { reg_wfi := false.B } )
