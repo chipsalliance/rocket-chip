@@ -714,11 +714,14 @@ class PTW(n: Int)(implicit edge: TLEdgeOut, p: Parameters) extends CoreModule()(
       when (do_both_stages && !stage2) { do_switch := true.B }
       count := count + 1.U
     }.otherwise {
-      val gf = (stage2 && !stage2_final && !pte.ur()) ||
-        (Mux(count === (pgLevels - 1).U, pte.leaf(), pte.v) && pte.reserved_for_future === 0.U && invalid_gpa)
+      val gpa_too_wide = Mux(count === (pgLevels - 1).U, pte.leaf(), pte.v) && pte.reserved_for_future === 0.U && invalid_gpa
+      // A fault of the G-stage translation of the final GPA reports missing G-stage permissions,
+      // so that the VS-stage checks in the TLB come first. Only a VS table PTE beyond hgatp faults the walk.
+      val gpa_too_wide_final = gpa_too_wide && !pte.table()
+      val gf = (stage2 && !stage2_final && !pte.ur()) || (gpa_too_wide && pte.table())
       val ae = pte.v && invalid_paddr && !(invalid_gpa && ((count =/= (pgLevels - 1).U) || pte.leaf()))
       val pf = pte.v && pte.reserved_for_future =/= 0.U
-      val success = pte.v && !ae && !pf && !gf
+      val success = pte.v && !ae && !pf && !gf && !gpa_too_wide_final
 
       when (do_both_stages && !stage2_final && success) {
         when (stage2) {
@@ -745,10 +748,10 @@ class PTW(n: Int)(implicit edge: TLEdgeOut, p: Parameters) extends CoreModule()(
         resp_ae_ptw := ae && ((count < (pgLevels-1).U && pte.table()) || (do_both_stages && !stage2_final))
         resp_ae_final := ae && pte.leaf() && !(do_both_stages && !stage2_final)
         resp_pf := pf && !stage2
-        resp_gf := gf || (pf && stage2)
-        resp_hr := !stage2 || (!pf && !gf && pte.ur())
-        resp_hw := !stage2 || (!pf && !gf && pte.uw())
-        resp_hx := !stage2 || (!pf && !gf && pte.ux())
+        resp_gf := gf || (pf && stage2 && !(do_both_stages && stage2_final))
+        resp_hr := (!stage2 || (!pf && !gf && pte.ur())) && !gpa_too_wide_final
+        resp_hw := (!stage2 || (!pf && !gf && pte.uw())) && !gpa_too_wide_final
+        resp_hx := (!stage2 || (!pf && !gf && pte.ux())) && !gpa_too_wide_final
       }
     }
   }
