@@ -875,7 +875,7 @@ class NonBlockingDCacheModule(outer: NonBlockingDCache) extends HellaCacheModule
       lrsc_count := lrscCycles.U - 1.U
       lrsc_addr := s2_req.addr >> blockOffBits
     }
-    when (lrsc_count > 0.U) {
+    when (lrsc_count > 0.U && !(s2_req.phys && !s2_replay)) {
       lrsc_count := 0.U
     }
   }
