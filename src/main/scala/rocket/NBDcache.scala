@@ -886,7 +886,7 @@ class NonBlockingDCacheModule(outer: NonBlockingDCache) extends HellaCacheModule
     lrsc_count := 0.U
   }
   when (s2_valid_masked && (s2_lr || s2_sc && !s2_lrsc_miss_match)) {
-    lrsc_miss := s2_lr && !s2_hit
+    lrsc_miss := s2_lr && !s2_hit && !mshrs.io.secondary_miss
     lrsc_miss_addr := s2_req.addr >> blockOffBits
   }
 
