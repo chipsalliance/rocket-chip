@@ -478,7 +478,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
     lrscAddr := s2_req.addr >> blockOffBits
   }
   when (lrscCount > 0.U) { lrscCount := lrscCount - 1.U }
-  when (s2_valid_not_killed && lrscValid) { lrscCount := lrscBackoff.U }
+  when (s2_valid_not_killed && lrscValid && !s2_req.phys) { lrscCount := lrscBackoff.U }
   when (s1_probe) { lrscCount := 0.U }
 
   // don't perform data correction if it might clobber a recent store
