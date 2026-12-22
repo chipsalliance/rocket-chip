@@ -647,7 +647,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   }.elsewhen (ex_pc_valid) {
     mem_ctrl := ex_ctrl
     mem_reg_rvc := ex_reg_rvc
-    mem_reg_load := ex_ctrl.mem && isRead(ex_ctrl.mem_cmd)
+    mem_reg_load := ex_ctrl.mem && isRead(ex_ctrl.mem_cmd) && ex_ctrl.mem_cmd =/= M_XSC
     mem_reg_store := ex_ctrl.mem && isWrite(ex_ctrl.mem_cmd)
     mem_reg_sfence := ex_sfence
     mem_reg_btb_resp := ex_reg_btb_resp
