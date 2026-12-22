@@ -866,12 +866,15 @@ class NonBlockingDCacheModule(outer: NonBlockingDCache) extends HellaCacheModule
   val lrsc_count = RegInit(0.U)
   val lrsc_valid = lrsc_count > lrscBackoff.U
   val lrsc_addr = Reg(UInt())
+  val lrsc_miss = RegInit(false.B)
+  val lrsc_miss_addr = Reg(UInt())
   val (s2_lr, s2_sc) = (s2_req.cmd === M_XLR, s2_req.cmd === M_XSC)
+  val s2_lrsc_miss_match = lrsc_miss && lrsc_miss_addr === (s2_req.addr >> blockOffBits)
   val s2_lrsc_addr_match = lrsc_valid && lrsc_addr === (s2_req.addr >> blockOffBits)
   val s2_sc_fail = s2_sc && !s2_lrsc_addr_match
   when (lrsc_count > 0.U) { lrsc_count := lrsc_count - 1.U }
   when (s2_valid_masked && s2_hit || s2_replay) {
-    when (s2_lr) {
+    when (s2_lr && (!s2_replay || s2_lrsc_miss_match)) {
       lrsc_count := lrscCycles.U - 1.U
       lrsc_addr := s2_req.addr >> blockOffBits
     }
@@ -879,8 +882,12 @@ class NonBlockingDCacheModule(outer: NonBlockingDCache) extends HellaCacheModule
       lrsc_count := 0.U
     }
   }
-  when (s2_valid_masked && !(s2_tag_match && s2_has_permission) && s2_lrsc_addr_match) {
+  when (s2_valid_masked && (s2_sc_fail || !(s2_tag_match && s2_has_permission) && (s2_lrsc_addr_match || s2_lr))) {
     lrsc_count := 0.U
+  }
+  when (s2_valid_masked && (s2_lr || s2_sc && !s2_lrsc_miss_match)) {
+    lrsc_miss := s2_lr && !s2_hit
+    lrsc_miss_addr := s2_req.addr >> blockOffBits
   }
 
   val s2_data = Wire(Vec(nWays, Bits(encRowBits.W)))
