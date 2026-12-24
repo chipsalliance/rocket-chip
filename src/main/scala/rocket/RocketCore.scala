@@ -414,6 +414,10 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
      mem_reg_valid && mem_ctrl.rocc || wb_reg_valid && wb_ctrl.rocc)
   val id_csr_rocc_write = tile.roccCSRs.flatten.map(_.id.U === id_inst(0)(31,20)).orR && id_csr_en && !id_csr_ren
   val id_vec_busy = io.vector.map(v => v.backend_busy || v.trap_check_busy).getOrElse(false.B)
+  // The vector unit can still set vxsat (and with it mstatus.VS = Dirty) for instructions that have
+  // already retired, so a write of a status register must wait until the vector unit is idle.
+  val id_csr_status_write = id_csr_en && !id_csr_ren &&
+    Seq(CSRs.mstatus, CSRs.sstatus, CSRs.vsstatus).map(_.U === id_inst(0)(31,20)).reduce(_||_)
   val id_do_fence = WireDefault(id_rocc_busy && (id_ctrl.fence || id_csr_rocc_write) ||
     id_vec_busy && id_ctrl.fence ||
     id_mem_busy && (id_ctrl.amo && id_amo_rl || id_ctrl.fence_i || id_reg_fence && (id_ctrl.mem || id_ctrl.rocc)))
@@ -1064,6 +1068,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     csr.io.singleStep && (ex_reg_valid || mem_reg_valid || wb_reg_valid) ||
     id_csr_en && csr.io.decode(0).fp_csr && usingFPU.B && !io.fpu.fcsr_rdy ||
     id_csr_en && csr.io.decode(0).vector_csr && id_vec_busy ||
+    id_csr_status_write && id_vec_busy ||
     id_ctrl.fp && id_stall_fpu ||
     id_ctrl.mem && dcache_blocked || // reduce activity during D$ misses
     id_ctrl.rocc && rocc_blocked || // reduce activity while RoCC is busy
