@@ -727,6 +727,8 @@ class PTW(n: Int)(implicit edge: TLEdgeOut, p: Parameters) extends CoreModule()(
         }.otherwise {
           stage2_final := true.B
           do_switch := true.B
+          // The G-stage walk covers a fragment of a VS-stage superpage, even if it ends in a fault
+          resp_fragmented_superpage := count =/= (pgLevels-1).U
         }
       }.otherwise {
         // find a leaf pte, start l2 refill
