@@ -430,7 +430,7 @@ class PTW(n: Int)(implicit edge: TLEdgeOut, p: Parameters) extends CoreModule()(
     // replacement way
     r_l2_plru_way := (if (coreParams.nL2TLBWays > 1) l2_plru.way(r_idx) else 0.U)
     // refill with r_pte(leaf pte)
-    when (l2_refill && !invalidated) {
+    when (l2_refill && !invalidated && !io.dpath.sfence.valid) {
       val entry = Wire(new L2TLBEntry(nL2TLBSets))
       entry.ppn := r_pte.ppn
       entry.d := r_pte.d
