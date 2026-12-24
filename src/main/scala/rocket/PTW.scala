@@ -478,8 +478,8 @@ class PTW(n: Int)(implicit edge: TLEdgeOut, p: Parameters) extends CoreModule()(
     // decode
     val s2_entry_vec = s2_rdata.map(_.uncorrected.asTypeOf(new L2TLBEntry(nL2TLBSets)))
     val s2_hit_vec = (0 until coreParams.nL2TLBWays).map(way => s2_valid_vec(way) && (r_tag === s2_entry_vec(way).tag))
-    val s2_hit = s2_valid && s2_hit_vec.orR
-    io.dpath.perf.l2miss := s2_valid && !(s2_hit_vec.orR)
+    val s2_hit = s2_valid && s2_hit_vec.orR && !invalidated && !io.dpath.sfence.valid
+    io.dpath.perf.l2miss := s2_valid && !s2_hit
     io.dpath.perf.l2hit := s2_hit
     when (s2_hit) {
       l2_plru.access(r_idx, OHToUInt(s2_hit_vec))
