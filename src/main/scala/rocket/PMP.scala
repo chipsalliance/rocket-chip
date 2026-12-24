@@ -120,9 +120,9 @@ class PMP(implicit p: Parameters) extends PMPReg {
   // returns whether this matching PMP fully contains the access
   def aligned(x: UInt, lgSize: UInt, lgMaxSize: Int, prev: PMP): Bool = if (lgMaxSize <= pmpGranularity.log2) true.B else {
     val lsbMask = UIntToOH1(lgSize, lgMaxSize)
-    val straddlesLowerBound = ((x >> lgMaxSize) ^ (prev.comparand >> lgMaxSize)) === 0.U && (prev.comparand(lgMaxSize-1, 0) & ~x(lgMaxSize-1, 0)) =/= 0.U
-    val straddlesUpperBound = ((x >> lgMaxSize) ^ (comparand >> lgMaxSize)) === 0.U && (comparand(lgMaxSize-1, 0) & (x(lgMaxSize-1, 0) | lsbMask)) =/= 0.U
-    val rangeAligned = !(straddlesLowerBound || straddlesUpperBound)
+    val beginsAfterLower = !prev.boundMatch(x, 0.U, lgMaxSize)
+    val endsBeforeUpper = boundMatch(x, lsbMask, lgMaxSize)
+    val rangeAligned = beginsAfterLower && endsBeforeUpper
     val pow2Aligned = (lsbMask & ~mask(lgMaxSize-1, 0)) === 0.U
     Mux(napot, pow2Aligned, rangeAligned)
   }
