@@ -620,10 +620,11 @@ class CSRFile(
 
   val pending_interrupts = high_interrupts | (read_mip & reg_mie)
   val d_interrupts = io.interrupts.debug << CSR.debugIntCause
+  val buserror = io.interrupts.buserror.getOrElse(false.B)
   val (nmi_interrupts, nmiFlag) = io.interrupts.nmi.map(nmi =>
     (((nmi.rnmi && reg_rnmie) << CSR.rnmiIntCause) |
-    io.interrupts.buserror.map(_ << CSR.rnmiBEUCause).getOrElse(0.U),
-    !io.interrupts.debug && nmi.rnmi && reg_rnmie)).getOrElse(0.U, false.B)
+    ((buserror && reg_rnmie) << CSR.rnmiBEUCause),
+    !io.interrupts.debug && (nmi.rnmi || buserror) && reg_rnmie)).getOrElse(0.U, false.B)
   val m_interrupts = Mux(nmie && (reg_mstatus.prv <= PRV.S.U || reg_mstatus.mie), ~(~pending_interrupts | read_mideleg), 0.U)
   val s_interrupts = Mux(nmie && (reg_mstatus.v || reg_mstatus.prv < PRV.S.U || (reg_mstatus.prv === PRV.S.U && reg_mstatus.sie)), pending_interrupts & read_mideleg & ~read_hideleg, 0.U)
   val vs_interrupts = Mux(nmie && (reg_mstatus.v && (reg_mstatus.prv < PRV.S.U || reg_mstatus.prv === PRV.S.U && reg_vsstatus.sie)), pending_interrupts & read_hideleg, 0.U)
@@ -1030,7 +1031,7 @@ class CSRFile(
 
   when (insn_wfi && !io.singleStep && !reg_debug) { reg_wfi := true.B }
   when (pending_interrupts.orR || io.interrupts.debug || exception) { reg_wfi := false.B }
-  io.interrupts.nmi.map(nmi => when (nmi.rnmi) { reg_wfi := false.B } )
+  io.interrupts.nmi.map(nmi => when (nmi.rnmi || buserror) { reg_wfi := false.B } )
 
   when (io.retire(0) || exception) { reg_singleStepped := true.B }
   when (!io.singleStep) { reg_singleStepped := false.B }
