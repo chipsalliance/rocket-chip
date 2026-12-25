@@ -123,8 +123,8 @@ class TLBroadcast(params: TLBroadcastParams)(implicit p: Parameters) extends Laz
       // Depending on the high source bits, we might transform D
       val d_high = log2Ceil(edgeIn.client.endSourceId)
       val d_what = out.d.bits.source(d_high+1, d_high)
-      val d_drop = d_what === DROP
       val d_hasData = edgeOut.hasData(out.d.bits)
+      val d_drop = d_what === DROP && !d_hasData
       val d_normal = Wire(chiselTypeOf(in.d))
       val (d_first, d_last, _) = edgeIn.firstlast(d_normal)
       val d_trackerOH = VecInit(trackers.map { t => t.need_d && t.source === d_normal.bits.source }).asUInt holdUnless d_first
@@ -135,9 +135,9 @@ class TLBroadcast(params: TLBroadcastParams)(implicit p: Parameters) extends Laz
       out.d.ready := (d_normal.ready && d_allow) || d_drop
       d_normal.valid := out.d.valid && d_allow && !d_drop
       d_normal.bits := out.d.bits // truncates source
-      when (d_what(1)) { // TRANSFORM_*
+      when (d_what =/= PASS) { // TRANSFORM_* or RELEASE
         d_normal.bits.opcode := Mux(d_hasData, TLMessages.GrantData, TLMessages.ReleaseAck)
-        d_normal.bits.param  := Mux(d_hasData, Mux(d_what(0), TLPermissions.toT, TLPermissions.toB), 0.U)
+        d_normal.bits.param  := Mux(d_hasData, Mux(d_what === TRANSFORM_T, TLPermissions.toT, TLPermissions.toB), 0.U)
       }
       val d_mshr = OHToUInt(d_trackerOH)
       d_normal.bits.sink := d_mshr
@@ -159,7 +159,7 @@ class TLBroadcast(params: TLBroadcastParams)(implicit p: Parameters) extends Laz
       // Incoming C can be:
       // ProbeAck     => decrement tracker, drop 
       // ProbeAckData => decrement tracker, send out A as PutFull(DROP)
-      // ReleaseData  =>                    send out A as PutFull(TRANSFORM)
+      // ReleaseData  =>                    send out A as PutFull(RELEASE)
       // Release      => send out D as ReleaseAck
 
       val c_probeack     = in.c.bits.opcode === TLMessages.ProbeAck
@@ -199,7 +199,7 @@ class TLBroadcast(params: TLBroadcastParams)(implicit p: Parameters) extends Laz
       releaseack.valid := in.c.valid && (filter.io.release.ready || !c_first) && c_release
       releaseack.bits  := edgeIn.ReleaseAck(in.c.bits)
 
-      val put_what = Mux(c_releasedata, TRANSFORM_B, DROP)
+      val put_what = Mux(c_releasedata, RELEASE, DROP)
       val put_who  = Mux(c_releasedata, in.c.bits.source, c_trackerSrc)
       putfull.valid := in.c.valid && (c_probeackdata || (c_releasedata && (filter.io.release.ready || !c_first)))
       putfull.bits := edgeOut.Put(Cat(put_what, put_who), in.c.bits.address, in.c.bits.size, in.c.bits.data)._2
@@ -517,7 +517,8 @@ class TLBroadcastTracker(id: Int, lineBytes: Int, caches: Int, bufferless: Boole
 object TLBroadcastConstants
 {
   def TRANSFORM_T = 3.U
-  def TRANSFORM_B = 2.U
+  def RELEASE     = 2.U
+  def TRANSFORM_B = 1.U // same as DROP: a tracker sends its Get after its DROPs have been answered
   def DROP        = 1.U
   def PASS        = 0.U
 }
