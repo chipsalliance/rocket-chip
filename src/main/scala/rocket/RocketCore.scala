@@ -385,6 +385,8 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   }
 
 
+  // a custom opcode that no accelerator of this tile takes: the RoCC command router would never accept the command
+  val id_rocc_unclaimed = !tile.roccs.map(_.opcodes.matches(id_inst(0)(6,0))).orR
   val id_illegal_insn = !id_ctrl.legal ||
     (id_ctrl.mul || id_ctrl.div) && !csr.io.status.isa('m'-'a') ||
     id_ctrl.amo && !csr.io.status.isa('a'-'a') ||
@@ -395,7 +397,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     id_raddr2_illegal && id_ctrl.rxs2 ||
     id_raddr1_illegal && id_ctrl.rxs1 ||
     id_waddr_illegal && id_ctrl.wxd ||
-    id_ctrl.rocc && csr.io.decode(0).rocc_illegal ||
+    id_ctrl.rocc && (csr.io.decode(0).rocc_illegal || id_rocc_unclaimed) ||
     id_csr_en && (csr.io.decode(0).read_illegal || !id_csr_ren && csr.io.decode(0).write_illegal) ||
     !ibuf.io.inst(0).bits.rvc && (id_system_insn && csr.io.decode(0).system_illegal)
   val id_virtual_insn = id_ctrl.legal &&
