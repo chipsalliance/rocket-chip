@@ -902,7 +902,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   }
 
   io.vector.foreach { v =>
-    when (v.wb.retire || v.wb.xcpt || wb_ctrl.vec) {
+    when (v.wb.retire || v.wb.xcpt || wb_reg_valid && wb_ctrl.vec) {
       csr.io.pc := v.wb.pc
       csr.io.retire := v.wb.retire
       csr.io.inst(0) := v.wb.inst
