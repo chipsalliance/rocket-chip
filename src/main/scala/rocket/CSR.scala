@@ -327,7 +327,7 @@ object VType {
   def fromUInt(that: UInt, ignore_vill: Boolean = false)(implicit p: Parameters): VType = {
     val res = WireInit(0.U.asTypeOf(new VType))
     val in = that.asTypeOf(new VType)
-    val vill = (in.max_vsew.U < in.vsew) || !in.lmul_ok || in.reserved =/= 0.U || in.vill
+    val vill = (in.max_vsew.U < in.vsew) || !in.lmul_ok || in.reserved =/= 0.U || (in.altfmt && !p(VTypeAltFmt).B) || in.vill
     when (!vill || ignore_vill.B) {
       res := in
       res.vsew := in.vsew(log2Ceil(1 + in.max_vsew) - 1, 0)
@@ -345,6 +345,10 @@ object VType {
 // as an element-format code with altfmt: fmt = fmt_hi ## altfmt. With 0, every
 // bit above altfmt stays reserved, and setting one makes vtype illegal (vill).
 case object VTypeFmtBits extends Field[Int](0)
+
+// Whether the vector unit implements altfmt (bit 8). Otherwise the bit is
+// reserved, and setting it makes vtype illegal (vill).
+case object VTypeAltFmt extends Field[Boolean](false)
 
 class VType(implicit p: Parameters) extends CoreBundle {
   val vill = Bool()
