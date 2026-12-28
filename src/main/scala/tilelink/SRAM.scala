@@ -293,7 +293,8 @@ class TLRAM(
     val r_poisonv = VecInit(Seq.fill(lanes) { r_poison })
     val d_poisonv = VecInit(Seq.tabulate(lanes) { i =>
       val upd = d_mask(eccBytes*(i+1)-1, eccBytes*i)
-      (!upd.andR && d_uncorrectable(i)) || d_poison // sub-lane writes should not correct uncorrectable
+      val overwrite = upd.andR && !d_read && !d_atomic
+      (!overwrite && d_uncorrectable(i)) || d_poison // only overwriting the whole lane should correct uncorrectable
     })
 
     val a_lanes = Cat(Seq.tabulate(lanes) { i => in.a.bits.mask(eccBytes*(i+1)-1, eccBytes*i).orR }.reverse)
@@ -384,6 +385,58 @@ class TLRAMECC(ramBeatBytes: Int, eccBytes: Int, sramReg: Boolean, txns: Int)(im
 
 class TLRAMECCTest(ramBeatBytes: Int, eccBytes: Int, sramReg: Boolean, txns: Int = 5000, timeout: Int = 500000)(implicit p: Parameters) extends UnitTest(timeout) {
   val dut = Module(LazyModule(new TLRAMECC(ramBeatBytes, eccBytes, sramReg, txns)).module)
+  dut.io.start := io.start
+  io.finished := dut.io.finished
+}
+
+// Data that depends on an uncorrectable word should stay uncorrectable until it is overwritten
+class TLRAMECCPoison(ramBeatBytes: Int, eccBytes: Int, sramReg: Boolean)(implicit p: Parameters) extends LazyModule {
+  val node = TLClientNode(Seq(TLMasterPortParameters.v1(Seq(TLMasterParameters.v1("TLRAMECCPoison")))))
+  val ram  = LazyModule(new TLRAM(
+    AddressSet(0x0, 0x3ff),
+    atomics = true,
+    beatBytes = ramBeatBytes,
+    ecc = ECCParams(bytes = eccBytes, code = new SECDEDCode),
+    sramReg = sramReg))
+
+  ram.node := node
+
+  lazy val module = new Impl
+  class Impl extends LazyModuleImp(this) with UnitTestModule {
+    val (out, edge) = node.out(0)
+    val size = log2Ceil(ramBeatBytes).U
+
+    // Requests to the same address and whether the response should be corrupt
+    val steps = Seq(
+      edge.Put(0.U, 0.U, size, 1.U, true.B)._2               -> false.B, // stores an uncorrectable word
+      edge.Get(0.U, 0.U, size)._2                            -> true.B,
+      edge.Arithmetic(0.U, 0.U, size, 1.U, TLAtomics.ADD)._2 -> true.B,
+      edge.Get(0.U, 0.U, size)._2                            -> true.B,
+      edge.Put(0.U, 0.U, size, 1.U)._2                       -> false.B,
+      edge.Get(0.U, 0.U, size)._2                            -> false.B)
+    val step = RegInit(0.U(log2Ceil(steps.size + 1).W))
+    val sent = RegInit(false.B)
+
+    io.finished := step === steps.size.U
+    out.a.valid := !sent && !io.finished
+    out.a.bits  := VecInit(steps.map(_._1))(step)
+    out.d.ready := true.B
+    when (out.a.fire) { sent := true.B }
+    when (out.d.fire) {
+      sent := false.B
+      step := step + 1.U
+      assert (out.d.bits.corrupt === VecInit(steps.map(_._2))(step), "TLRAM lost or invented an uncorrectable error")
+    }
+
+    // Tie off unused channels
+    out.b.ready := true.B
+    out.c.valid := false.B
+    out.e.valid := false.B
+  }
+}
+
+class TLRAMECCPoisonTest(ramBeatBytes: Int, eccBytes: Int, sramReg: Boolean, timeout: Int = 500)(implicit p: Parameters) extends UnitTest(timeout) {
+  val dut = Module(LazyModule(new TLRAMECCPoison(ramBeatBytes, eccBytes, sramReg)).module)
   dut.io.start := io.start
   io.finished := dut.io.finished
 }
