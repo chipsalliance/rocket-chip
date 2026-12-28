@@ -65,7 +65,9 @@ class WithTLSimpleUnitTests extends Config((site, here, up) => {
       Module(new TLRAMECCTest(1, 1, true,  txns=15*txns, timeout=timeout)),
       Module(new TLRAMECCTest(8, 4, false, txns=15*txns, timeout=timeout)),
       Module(new TLRAMECCTest(4, 1, false, txns=15*txns, timeout=timeout)),
-      Module(new TLRAMECCTest(1, 1, false, txns=15*txns, timeout=timeout)) ) }
+      Module(new TLRAMECCTest(1, 1, false, txns=15*txns, timeout=timeout)),
+      Module(new TLRAMECCPoisonTest(8, 4, true)),
+      Module(new TLRAMECCPoisonTest(8, 4, false)) ) }
 })
 
 class WithTLWidthUnitTests extends Config((site, here, up) => {
