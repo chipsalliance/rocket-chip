@@ -110,17 +110,25 @@ class TLToAXI4(val combinational: Boolean = true, val adapterName: Option[String
 
       // Construct the source=>ID mapping table
       val map = new TLtoAXI4IdMap(edgeIn.client)
-      val sourceStall = WireDefault(VecInit.fill(edgeIn.client.endSourceId)(false.B))
-      val sourceTable = WireDefault(VecInit.fill(edgeIn.client.endSourceId)(0.U.asTypeOf(out.aw.bits.id)))
       val idStall = WireDefault(VecInit.fill(edgeOut.master.endId)(false.B))
       var idCount = Array.fill(edgeOut.master.endId) { None:Option[Int] }
 
+      // Do not materialize vectors indexed by the entire TL source ID space.
+      // The mapping is piecewise constant over a small number of source ranges,
+      // so resolve the AXI ID by testing those ranges directly.
+      val aSrc = in.a.bits.source
+      val sourceHit = map.mapping.map { e => e.tlId.contains(aSrc) }
+      val sourceToAxiId = map.mapping.map { e =>
+        val offset = if (e.requestFifo) 0.U else aSrc - e.tlId.start.U
+        (e.axi4Id.start.U + offset).asTypeOf(out.aw.bits.id)
+      }
+      val sourceValid = sourceHit.foldLeft(false.B)(_ || _)
+      val aId =
+        if (map.mapping.isEmpty) 0.U.asTypeOf(out.aw.bits.id)
+        else Mux(sourceValid, Mux1H(sourceHit, sourceToAxiId), 0.U.asTypeOf(out.aw.bits.id))
+      val aStall = sourceValid && idStall(aId)
+
       map.mapping.foreach { case TLToAXI4IdMapEntry(axi4Id, tlId, _, _, fifo) =>
-        for (i <- 0 until tlId.size) {
-          val id = axi4Id.start + (if (fifo) 0 else i)
-          sourceStall(tlId.start + i) := idStall(id)
-          sourceTable(tlId.start + i) := id.U
-        }
         if (fifo) { idCount(axi4Id.start) = Some(tlId.size) }
       }
 
@@ -169,7 +177,7 @@ class TLToAXI4(val combinational: Boolean = true, val adapterName: Option[String
 
       val arw = out_arw.bits
       arw.wen   := a_isPut
-      arw.id    := sourceTable(a_source)
+      arw.id    := aId
       arw.addr  := a_address
       arw.len   := UIntToOH1(a_size, AXI4Parameters.lenBits + log2Ceil(beatBytes)) >> log2Ceil(beatBytes)
       arw.size  := Mux(a_size >= maxSize, maxSize, a_size)
@@ -202,7 +210,7 @@ class TLToAXI4(val combinational: Boolean = true, val adapterName: Option[String
         arw.cache := Cat(cache.reverse)
       }
 
-      val stall = sourceStall(in.a.bits.source) && a_first
+      val stall = aStall && a_first
       in.a.ready := !stall && Mux(a_isPut, (doneAW || out_arw.ready) && out_w.ready, out_arw.ready)
       out_arw.valid := !stall && in.a.valid && Mux(a_isPut, !doneAW && out_w.ready, true.B)
 
