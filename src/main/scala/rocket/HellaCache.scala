@@ -65,6 +65,9 @@ trait HasL1HellaCacheParameters extends HasL1CacheParameters with HasCoreParamet
   val cacheParams = tileParams.dcache.get
   val cfg = cacheParams
 
+  // A single set consumes no address bits. The entire block address is the tag.
+  override def idxBits = if (cacheParams.nMSHRs == 0) log2Ceil(nSets) else super.idxBits
+
   def wordBits = coreDataBits
   def wordBytes = coreDataBytes
   def subWordBits = cacheParams.subWordBits.getOrElse(wordBits)
