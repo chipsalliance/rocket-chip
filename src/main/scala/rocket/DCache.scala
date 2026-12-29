@@ -1028,7 +1028,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
 
     when (tl_out_a.fire && !s2_uncached) { flushed := false.B }
     when (flushing) {
-      s1_victim_way := flushCounter >> log2Up(nSets)
+      s1_victim_way := flushCounter >> log2Ceil(nSets)
       when (s2_flush_valid) {
         flushCounter := flushCounterNext
         when (flushDone) {
