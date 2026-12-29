@@ -258,7 +258,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
   val s1_read_mask = RegEnable(dataArb.io.in(3).bits.wordMask, s0_clk_en)
   metaArb.io.in(7).valid := io.cpu.req.valid
   metaArb.io.in(7).bits.write := false.B
-  metaArb.io.in(7).bits.idx := dataArb.io.in(3).bits.addr(idxMSB, idxLSB)
+  metaArb.io.in(7).bits.idx := setIndex(dataArb.io.in(3).bits.addr)
   metaArb.io.in(7).bits.addr := io.cpu.req.bits.addr
   metaArb.io.in(7).bits.way_en := metaArb.io.in(4).bits.way_en
   metaArb.io.in(7).bits.data := metaArb.io.in(4).bits.data
@@ -448,7 +448,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
   metaArb.io.in(1).valid := s2_meta_error && (s2_valid_masked || s2_flush_valid_pre_tag_ecc || s2_probe)
   metaArb.io.in(1).bits.write := true.B
   metaArb.io.in(1).bits.way_en := s2_meta_uncorrectable_errors | Mux(s2_meta_error_uncorrectable, 0.U, PriorityEncoderOH(s2_meta_correctable_errors))
-  metaArb.io.in(1).bits.idx := Mux(s2_probe, probeIdx(probe_bits), s2_vaddr(idxMSB, idxLSB))
+  metaArb.io.in(1).bits.idx := Mux(s2_probe, probeIdx(probe_bits), setIndex(s2_vaddr))
   metaArb.io.in(1).bits.addr := Cat(io.cpu.req.bits.addr >> untagBits, metaArb.io.in(1).bits.idx << blockOffBits)
   metaArb.io.in(1).bits.data := tECC.encode {
     val new_meta = WireDefault(s2_first_meta_corrected)
@@ -460,7 +460,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
   metaArb.io.in(2).valid := s2_valid_hit_pre_data_ecc_and_waw && s2_update_meta
   metaArb.io.in(2).bits.write := !io.cpu.s2_kill
   metaArb.io.in(2).bits.way_en := s2_victim_or_hit_way
-  metaArb.io.in(2).bits.idx := s2_vaddr(idxMSB, idxLSB)
+  metaArb.io.in(2).bits.idx := setIndex(s2_vaddr)
   metaArb.io.in(2).bits.addr := Cat(io.cpu.req.bits.addr >> untagBits, s2_vaddr(idxMSB, 0))
   metaArb.io.in(2).bits.data := tECC.encode(L1Metadata(s2_req.addr >> tagLSB, s2_new_hit_state).asUInt)
 
@@ -739,7 +739,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
   metaArb.io.in(3).valid := grantIsCached && d_done && !tl_out.d.bits.denied
   metaArb.io.in(3).bits.write := true.B
   metaArb.io.in(3).bits.way_en := refill_way
-  metaArb.io.in(3).bits.idx := s2_vaddr(idxMSB, idxLSB)
+  metaArb.io.in(3).bits.idx := setIndex(s2_vaddr)
   metaArb.io.in(3).bits.addr := Cat(io.cpu.req.bits.addr >> untagBits, s2_vaddr(idxMSB, 0))
   metaArb.io.in(3).bits.data := tECC.encode(L1Metadata(s2_req.addr >> tagLSB, s2_hit_state.onGrant(s2_req.cmd, tl_out.d.bits.param)).asUInt)
 
@@ -775,8 +775,8 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
   // replacement policy
   s1_victim_way := (if (replacer.perSet && nWays > 1) {
     val repl_array = Mem(nSets, UInt(replacer.nBits.W))
-    val s1_repl_idx = s1_req.addr(idxBits+blockOffBits-1, blockOffBits)
-    val s2_repl_idx = s2_vaddr(idxBits+blockOffBits-1, blockOffBits)
+    val s1_repl_idx = setIndex(s1_req.addr)
+    val s2_repl_idx = setIndex(s2_vaddr)
     val s2_repl_state = Reg(UInt(replacer.nBits.W))
     val s2_new_repl_state = replacer.get_next_state(s2_repl_state, OHToUInt(s2_hit_way))
     val s2_repl_wen = s2_valid_masked && s2_hit_way.orR && s2_repl_state =/= s2_new_repl_state
@@ -817,7 +817,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
       release_state := Mux(s2_victim_dirty && !discard_line, s_voluntary_writeback,
                        Mux(!cacheParams.silentDrop.B && !release_ack_wait && release_queue_empty && s2_victim_state.isValid() && (s2_valid_flush_line || s2_flush_valid || s2_readwrite && !s2_hit_valid), s_voluntary_release,
                        s_voluntary_write_meta))
-      probe_bits := addressToProbe(s2_vaddr, Cat(s2_victim_tag, s2_req.addr(tagLSB-1, idxLSB)) << idxLSB)
+      probe_bits := addressToProbe(s2_vaddr, Cat(s2_victim_tag, setIndex(s2_req.addr)) << idxLSB)
     }
     when (s2_probe) {
       val probeNack = WireDefault(true.B)
@@ -1028,7 +1028,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
 
     when (tl_out_a.fire && !s2_uncached) { flushed := false.B }
     when (flushing) {
-      s1_victim_way := flushCounter >> log2Ceil(nSets)
+      s1_victim_way := (if (nWays == 1) 0.U else flushCounter >> log2Ceil(nSets))
       when (s2_flush_valid) {
         flushCounter := flushCounterNext
         when (flushDone) {
@@ -1113,7 +1113,7 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
     }
   {
     val error_addr =
-      Mux(metaArb.io.in(1).valid, Cat(s2_first_meta_corrected.tag, metaArb.io.in(1).bits.addr(tagLSB-1, idxLSB)),
+      Mux(metaArb.io.in(1).valid, Cat(s2_first_meta_corrected.tag, setIndex(metaArb.io.in(1).bits.addr)),
           data_error_addr >> idxLSB) << idxLSB
     io.errors.uncorrectable.foreach { u =>
       u.valid := metaArb.io.in(1).valid && s2_meta_error_uncorrectable || data_error && data_error_uncorrectable
@@ -1195,7 +1195,8 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
 
   require(!usingVM || tagLSB <= pgIdxBits, s"D$$ set size must not exceed ${1<<(pgIdxBits-10)} KiB; got ${(nSets * cacheBlockBytes)>>10} KiB")
   def tagLSB: Int = untagBits
-  def probeIdx(b: TLBundleB): UInt = b.address(idxMSB, idxLSB)
+  def setIndex(addr: UInt): UInt = (addr >> idxLSB)(idxBits-1, 0)
+  def probeIdx(b: TLBundleB): UInt = setIndex(b.address)
   def addressToProbe(vaddr: UInt, paddr: UInt): TLBundleB = {
     val res = Wire(new TLBundleB(edge.bundle))
     res :#= DontCare
