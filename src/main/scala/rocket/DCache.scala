@@ -372,7 +372,8 @@ class DCacheModule(outer: DCache) extends HellaCacheModule(outer) {
         (0 until nWays).map(j => Mux(s2_way_en(j), s2_way_words(j), 0.U)).reduce(_|_)
       }).asUInt
     } else {
-      val s1_word_en = Mux(!io.cpu.replay_next, word_en, UIntToOH(uncachedResp.addr.extract(log2Up(rowBits/8)-1, log2Up(wordBytes)), wordsPerRow))
+      val uncached_word_en = UIntToOH(uncachedResp.addr.extract(log2Up(rowBits/8)-1, log2Up(wordBytes)), rowBits / wordBits)
+      val s1_word_en = Mux(!io.cpu.replay_next, word_en, FillInterleaved(wordBits / subWordBits, uncached_word_en))
       (for (i <- 0 until wordsPerRow) yield {
         RegEnable(Mux1H(Mux(s1_word_en(i), s1_data_way, 0.U), s1_way_words.map(_(i))), en)
       }).asUInt
