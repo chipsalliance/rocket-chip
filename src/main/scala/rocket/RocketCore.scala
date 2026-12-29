@@ -1068,7 +1068,8 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
     csr.io.singleStep && (ex_reg_valid || mem_reg_valid || wb_reg_valid) ||
     id_csr_en && csr.io.decode(0).fp_csr && usingFPU.B && !io.fpu.fcsr_rdy ||
     id_csr_en && csr.io.decode(0).vector_csr && id_vec_busy ||
-    id_csr_status_write && id_vec_busy ||
+    id_csr_status_write && (id_vec_busy || usingVector.B &&
+      (ex_reg_valid && ex_ctrl.vec || mem_reg_valid && mem_ctrl.vec || wb_reg_valid && wb_ctrl.vec)) ||
     id_ctrl.fp && id_stall_fpu ||
     id_ctrl.mem && dcache_blocked || // reduce activity during D$ misses
     id_ctrl.rocc && rocc_blocked || // reduce activity while RoCC is busy
