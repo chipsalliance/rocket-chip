@@ -1013,7 +1013,11 @@ class NonBlockingDCacheModule(outer: NonBlockingDCache) extends HellaCacheModule
   when (s2_nack_hit) { mshrs.io.req.valid := false.B }
   val s2_nack_victim = s2_hit && mshrs.io.secondary_miss
   val s2_nack_miss = !s2_hit && !mshrs.io.req.ready
-  val s2_nack = s2_nack_hit || s2_nack_victim || s2_nack_miss
+  // An LR must not reserve a line that a probe is about to take, its SC would fail. s1_nack covers probes accepted before the last cycle.
+  def s2_probed(valid: Bool, addr: UInt) = valid && (addr >> blockOffBits) === (s2_req.addr >> blockOffBits)
+  val s2_nack_lr = s2_lr && (s2_probed(tl_out.b.fire, tl_out.b.bits.address) ||
+    s2_probed(RegNext(tl_out.b.fire, false.B), RegEnable(tl_out.b.bits.address, tl_out.b.fire)))
+  val s2_nack = s2_nack_hit || s2_nack_victim || s2_nack_miss || s2_nack_lr
   s2_valid_masked := s2_valid && !s2_nack && !io.cpu.s2_kill
 
   val s2_recycle_ecc = (s2_valid || s2_replay) && s2_hit && s2_data_correctable
