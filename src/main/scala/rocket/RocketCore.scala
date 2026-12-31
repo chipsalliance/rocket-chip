@@ -415,7 +415,7 @@ class Rocket(tile: RocketTile)(implicit p: Parameters) extends CoreModule()(p)
   val id_csr_rocc_write = tile.roccCSRs.flatten.map(_.id.U === id_inst(0)(31,20)).orR && id_csr_en && !id_csr_ren
   val id_vec_busy = io.vector.map(v => v.backend_busy || v.trap_check_busy || ex_reg_valid && ex_ctrl.vec).getOrElse(false.B)
   val id_do_fence = WireDefault(id_rocc_busy && (id_ctrl.fence || id_csr_rocc_write) ||
-    id_vec_busy && id_ctrl.fence ||
+    id_vec_busy && (id_ctrl.fence || id_ctrl.amo && id_amo_rl) ||
     id_mem_busy && (id_ctrl.amo && id_amo_rl || id_ctrl.fence_i || id_reg_fence && (id_ctrl.mem || id_ctrl.rocc)))
 
   val bpu = Module(new BreakpointUnit(nBreakpoints))
