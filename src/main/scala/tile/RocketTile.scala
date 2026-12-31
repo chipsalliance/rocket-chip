@@ -251,10 +251,6 @@ class RocketTileModuleImp(outer: RocketTile) extends BaseTileModuleImp(outer)
     cmdRouter.get.io.in <> core.io.rocc.cmd
     outer.roccs.foreach{ lm =>
       lm.module.io.exception := core.io.rocc.exception
-      lm.module.io.fpu_req.ready := DontCare
-      lm.module.io.fpu_resp.valid := DontCare
-      lm.module.io.fpu_resp.bits.data := DontCare
-      lm.module.io.fpu_resp.bits.exc := DontCare
     }
     core.io.rocc.resp <> respArb.get.io.out
     core.io.rocc.busy <> (cmdRouter.get.io.busy || outer.roccs.map(_.module.io.busy).reduce(_ || _))
@@ -287,6 +283,13 @@ class RocketTileModuleImp(outer: RocketTile) extends BaseTileModuleImp(outer)
 
 trait HasFpuOpt { this: RocketTileModuleImp =>
   val fpuOpt = outer.tileParams.core.fpu.map(params => Module(new FPU(params)(outer.p)))
+  // Defaults that the connections below override for accelerators with usesFPU = true
+  outer.roccs.foreach { lm =>
+    lm.module.io.fpu_req.ready := DontCare
+    lm.module.io.fpu_resp.valid := DontCare
+    lm.module.io.fpu_resp.bits.data := DontCare
+    lm.module.io.fpu_resp.bits.exc := DontCare
+  }
   fpuOpt.foreach { fpu =>
     val nRoCCFPUPorts = outer.roccs.count(_.usesFPU)
     val nFPUPorts = nRoCCFPUPorts + outer.rocketParams.core.useVector.toInt
