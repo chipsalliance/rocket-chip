@@ -228,7 +228,7 @@ class TLAtomicAutomata(logical: Boolean = true, arithmetic: Boolean = true, conc
             }
           }
           (d_cam_sel zip cam_s) foreach { case (en, r) =>
-            when (en) {
+            when (en && (d_ackd || d_ack)) {
               // Note: it is important that this comes AFTER the := GET, so we can go FREE=>GET=>AMO in one cycle
               r.state := Mux(d_ackd, AMO, FREE)
             }
